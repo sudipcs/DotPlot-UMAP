@@ -1,0 +1,166 @@
+---
+title: "data_view"
+output: html_document
+date: "2025-11-10"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+
+```{r}
+# Load required library 
+library(readxl)
+library(writexl)
+library(dplyr)
+library(janitor)
+library(ggplot2)
+library(tidyr)
+
+
+```
+
+
+
+```{r}
+# Read the XLS file
+
+#dfx <- read_excel("Patients RNF43 mut RNA X-Axis.xlsx")
+#dfy <- read_excel("Patients RNF43 mut RNA Y-Axis.xlsx")   # , sheet = "bdata"
+
+
+dfx <- read_excel("RNF43 wt RNA X Axis.xlsx")
+dfy <- read_excel("RNF43 wt RNA - Y Axis.xlsx")   # , sheet = "bdata"
+
+# Print the number of rows in each dataset
+cat("Length of df1:", dim(dfx), "\n")
+cat("Length of df2:", dim(dfy), "\n")
+
+# Remove A1 column if it exists - for RNF43 wt RNA
+#dfx <- dfx %>% select(-A1)
+#dfy <- dfy %>% select(-A1)
+ # for Patients RNF43 mut RNA file
+dfx <- dfx[, -1]
+dfy <- dfy[, -1]
+
+# Show column names of df1
+colnames(dfx)
+colnames(dfy)
+```
+
+# Epithelial = PanCK
+# B cells = CD20 
+# fibroblasts = SMA and FAP-alpha (two types). 
+# The rest are all T cell subtypes.
+
+```{r}
+
+# 3️⃣ Merge datasets by 'Case'
+df <- merge(dfx, dfy, by = "Case")
+
+# 4️⃣ Convert to long format for ggplot2
+df_long <- df %>%
+  pivot_longer(cols = -Case, names_to = "Marker", values_to = "Value") 
+
+# 5️⃣ Split markers into X and Y for plotting
+# Here, X markers are columns originally in dfx, Y markers are in dfy
+x_markers <- colnames(dfx)[colnames(dfx) != "Case"]
+y_markers <- colnames(dfy)[colnames(dfy) != "Case"]
+
+# Separate X and Y for plotting
+df_x <- df_long %>% filter(Marker %in% x_markers) %>% rename(ValueX = Value, MarkerX = Marker)
+df_y <- df_long %>% filter(Marker %in% y_markers) %>% rename(ValueY = Value, MarkerY = Marker)
+
+# Merge X and Y long data by Case (Cartesian join per sample)
+df_plot <- merge(df_x, df_y, by = "Case")
+
+
+```
+
+
+# try 2
+
+```{r}
+
+
+df_plot$CellType <- ifelse(df_plot$MarkerX == "PanCK", "Epithelial",
+                     ifelse(df_plot$MarkerX == "CD20", "B cells",
+                     ifelse(df_plot$MarkerX %in% c("SMA","FAP-alpha"), "Fibroblasts",
+                            "T cells")))
+
+ggplot(df_plot, aes(x = MarkerX, y = MarkerY)) +
+  geom_point(aes(size = ValueY, color = CellType)) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(color = "Cell Type", size = "Y Expression") +
+  scale_color_manual(values = c(
+    "Epithelial" = "#E41A1C",
+    "B cells" = "#377EB8",
+    "Fibroblasts" = "#4DAF4A",
+    "T cells" = "grey40"
+  ))
+
+
+```
+
+
+# final and save in pdf
+```{r}
+
+df_plot$CellType <- ifelse(df_plot$MarkerX == "PanCK", "Epithelial",
+                     ifelse(df_plot$MarkerX == "CD20", "B cells",
+                     ifelse(df_plot$MarkerX %in% c("SMA","FAP-alpha"), "Fibroblasts",
+                            "T cells")))
+
+# Plot with larger fonts
+p <- ggplot(df_plot, aes(x = MarkerX, y = MarkerY)) +
+  geom_point(aes(size = ValueY, color = CellType)) +
+  theme_bw(base_size = 16) +  # base_size increases text globally
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 14),
+    axis.text.y = element_text(size = 14),
+    axis.title = element_text(size = 16),
+    legend.title = element_text(size = 14),
+    legend.text = element_text(size = 12)
+  ) +
+  labs(
+    x = "Inflammatory markers",  # X axis label
+    y = "Genes",                 # Y axis label
+    color = "Cell Type",
+    size = "Y Expression"
+  ) +
+  scale_color_manual(values = c(
+    "Epithelial" = "#E41A1C",
+    "B cells" = "#377EB8",
+    "Fibroblasts" = "#4DAF4A",
+    "T cells" = "grey40"
+  ))
+
+# Display the plot in R
+print(p)
+
+# Save as PDF mutRNA  wtRNA
+ggsave("wtRNA-DotPlot.pdf", plot = p, width = 10, height = 8)
+
+```
+
+
+
+# try 3 no need
+
+```{r}
+ggplot(df_plot, aes(MarkerX, MarkerY)) +
+  geom_point(aes(size = ValueY, fill = ValueX, color = CellType),
+             shape = 22, stroke = 0.8) +
+  scale_fill_viridis_c() +
+  theme_bw() +
+  labs(fill = "X Expr", color = "Cell Type", size = "Y Expr")
+
+
+
+```
+
+

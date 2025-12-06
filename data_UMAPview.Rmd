@@ -1,0 +1,188 @@
+---
+title: "data_view"
+output: html_document
+date: "2025-11-10"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+
+```{r}
+# Load required library 
+library(readxl)
+library(writexl)
+library(dplyr)
+library(janitor)
+library(ggplot2)
+library(tidyr)
+library(umap)
+
+```
+
+
+
+```{r}
+# Read the XLS file
+
+#dfx <- read_excel("Patients RNF43 mut RNA X-Axis.xlsx")
+#dfy <- read_excel("Patients RNF43 mut RNA Y-Axis.xlsx")   
+
+dfx <- read_excel("RNF43 wt RNA X Axis.xlsx")
+dfy <- read_excel("RNF43 wt RNA - Y Axis.xlsx")   # , sheet = "bdata"
+
+# Print the number of rows in each dataset
+cat("Length of df1:", dim(dfx), "\n")
+cat("Length of df2:", dim(dfy), "\n")
+
+#dfx <- dfx %>% select(-A1)
+#dfy <- dfy %>% select(-A1)
+ # for Patients RNF43 mut RNA file
+dfx <- dfx[, -1]
+dfy <- dfy[, -1]
+# Show column names of df1
+colnames(dfx)
+colnames(dfy)
+
+```
+`
+```{r}
+
+# Merge datasets by Case
+df <- merge(dfx, dfy, by = "Case")
+umap_mat <- df %>% select(-Case)
+
+# ensure numeric
+umap_mat <- as.data.frame(lapply(umap_mat, as.numeric))
+umap_mat <- as.matrix(umap_mat)
+
+for (i in 1:ncol(umap_mat)) {
+  umap_mat[is.na(umap_mat[, i]), i] <- median(umap_mat[, i], na.rm = TRUE)
+}
+
+# LOG TRANSFORM + Z-SCORE SCALING 
+umap_mat_log <- log1p(umap_mat)
+umap_mat_scaled <- scale(umap_mat_log)
+
+ # umap
+set.seed(123)
+umap_res <- umap(umap_mat_scaled)
+# Build UMAP dataframe for plotting
+umap_df <- as.data.frame(umap_res$layout)
+colnames(umap_df) <- c("UMAP1", "UMAP2")
+umap_df$Case <- df$Case
+
+
+```
+
+# try 2
+
+```{r}
+
+ggplot(umap_df, aes(UMAP1, UMAP2, color = Case)) +
+  geom_point(size = 3, alpha = 0.8) +
+  theme_bw() +
+  labs(title = "UMAP after log + Z-score scaling")
+
+```
+
+
+# Epithelial = PanCK
+# B cells = CD20 
+# fibroblasts = SMA and FAP-alpha (two types). 
+# The rest are all T cell subtypes.
+
+
+# try 3
+
+```{r}
+
+# Define cell groups based on dfx columns
+cell_groups <- list(
+  Epithelial = "PanCK",
+  Bcells = "CD20",
+  Fibroblasts = c("SMA", "FAP-alpha"),
+  Tcells = setdiff(colnames(dfx %>% select(-Case)), c("PanCK","CD20","SMA","FAP-alpha"))
+)
+
+
+# Z-score each marker first (across samples)
+df_scaled <- df
+marker_cols <- colnames(df_scaled)[-1]  # exclude Case
+df_scaled[, marker_cols] <- scale(df_scaled[, marker_cols])
+
+# Compute mean expression per group for each sample
+# Compute mean expression per group on scaled data
+group_expr <- sapply(cell_groups, function(cols) {
+  rowMeans(df_scaled[, cols, drop = FALSE])
+})
+
+# Assign dominant group
+umap_df$CellType <- colnames(group_expr)[apply(group_expr, 1, which.max)]
+
+
+
+
+ggplot(umap_df, aes(x = UMAP1, y = UMAP2, color = CellType)) +
+  geom_point(size = 3, alpha = 0.8) +
+  theme_bw() +
+  scale_color_manual(values = c(
+    "Epithelial" = "#E41A1C",
+    "Bcells" = "#377EB8",
+    "Fibroblasts" = "#4DAF4A",
+    "Tcells" = "grey40"
+  )) +
+  labs(title = "UMAP with Dominant Cell Type")
+
+
+```
+
+
+
+# save it
+
+```{r}
+
+# Create UMAP plot
+p <- ggplot(umap_df, aes(x = UMAP1, y = UMAP2, color = CellType)) +
+  geom_point(size = 3, alpha = 0.8) +
+  theme_bw(base_size = 16) +  # increase font size
+  scale_color_manual(values = c(
+    "Epithelial" = "#E41A1C",
+    "Bcells" = "#377EB8",
+    "Fibroblasts" = "#4DAF4A",
+    "Tcells" = "grey40"
+  )) +
+  labs(title = "UMAP with Dominant Cell Type",
+       color = "Cell Type")
+
+# Show plot
+print(p)
+
+# Save as PDF  mut RNA  wtRNA
+ggsave("wtRNA-UMAP.pdf", plot = p, width = 8, height = 6)
+
+
+```
+
+
+
+# try 4
+
+```{r}
+
+ggplot(umap_df, aes(UMAP1, UMAP2)) +
+  geom_point(aes(color = CellType), size = 3) +
+  geom_text(aes(label = Case), vjust = -0.5, size = 3) +
+  theme_bw()
+
+
+```
+
+
+
+
+
